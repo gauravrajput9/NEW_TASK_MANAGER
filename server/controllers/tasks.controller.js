@@ -2,7 +2,7 @@ import Task from "../models/tasks.model.js";
 
 export const createTask = async (req, res) => {
     try {
-        const { title, description, priority, status, dueDate } = req.body;
+        const { title, description, priority, dueDate } = req.body;
 
         if (!title) {
             return res.status(400).json({
@@ -29,8 +29,8 @@ export const createTask = async (req, res) => {
             title,
             description,
             priority,
-            status,
-            dueDate
+            dueDate,
+            user: req.user._id,
         });
 
         return res.status(201).json({
@@ -52,22 +52,85 @@ export const createTask = async (req, res) => {
 export const getTasks = async (req, res) => {
     try {
         const { status } = req.query;
-        let status_tasks;
-        if (status === "all") {
-            status_tasks = await Task.find();
-        }
-        else if (status === "completed") {
-            status_tasks = await Task.find({ completed: true });
-        }
-        else {
-            status_tasks = await Task.find({ completed: false })
+        const taskFilters = [];
+
+        if (status === "completed") {
+            taskFilters.push({ completed: true });
+        } else if (status === "pending") {
+            taskFilters.push({ completed: false });
         }
 
+        const [result] = await Task.aggregate([
+            {
+                $match: {
+                    user: req.user._id,
+                },
+            },
+            {
+                $facet: {
+                    tasks: [
+                        ...taskFilters.map((filter) => ({ $match: filter })),
+                        {
+                            $sort: {
+                                completed: 1,
+                                dueDate: 1,
+                                createdAt: -1,
+                            },
+                        },
+                    ],
+                    stats: [
+                        {
+                            $group: {
+                                _id: null,
+                                total: { $sum: 1 },
+                                completed: {
+                                    $sum: {
+                                        $cond: [{ $eq: ["$completed", true] }, 1, 0],
+                                    },
+                                },
+                                pending: {
+                                    $sum: {
+                                        $cond: [{ $eq: ["$completed", false] }, 1, 0],
+                                    },
+                                },
+                                highPriority: {
+                                    $sum: {
+                                        $cond: [
+                                            {
+                                                $and: [
+                                                    { $eq: ["$completed", false] },
+                                                    { $eq: ["$priority", "high"] },
+                                                ],
+                                            },
+                                            1,
+                                            0,
+                                        ],
+                                    },
+                                },
+                            },
+                        },
+                    ],
+                },
+            },
+        ]);
+
+        const status_tasks = result?.tasks || [];
+        const stats = result?.stats?.[0] || {
+            total: 0,
+            completed: 0,
+            pending: 0,
+            highPriority: 0,
+        };
+
         return res.status(200).json({
-            status: true,
+            success: true,
             message: "Tasks fetched successfully",
-            status_tasks
-        })
+            status_tasks,
+            stats: {
+                ...stats,
+                progress: stats.total ? Math.round((stats.completed / stats.total) * 100) : 0,
+            },
+        });
     } catch (error) {
         console.log("Get Tasks Error", error)
         return res.status(500).json({
@@ -80,20 +143,28 @@ export const getTasks = async (req, res) => {
 export const markTaskAsComplete = async (req, res) => {
     try {
         const { id } = req.params;
-        console.log(id)
         if (!id) {
             return res.status(401).json({
                 success: false,
                 message: "Cannot complete Task"
             })
         }
-        const task = await Task.findByIdAndUpdate(id, {
+        const task = await Task.findOneAndUpdate({
+            _id: id,
+            user: req.user._id,
+        }, {
             completed: true
         }, { new: true })
-        console.log(task)
+        if (!task) {
+            return res.status(404).json({
+                success: false,
+                message: "Task not found"
+            })
+        }
         return res.status(201).json({
             success: true,
-            message: "Updated Task successfully"
+            message: "Updated Task successfully",
+            task,
         })
 
     } catch (error) {
@@ -115,7 +186,10 @@ export const deleteTask = async (req, res) => {
             })
         }
 
-        const task = await Task.findByIdAndDelete(id)
+        const task = await Task.findOneAndDelete({
+            _id: id,
+            user: req.user._id,
+        })
         if (!task) {
             return res.json({
                 success: false,
@@ -146,7 +220,10 @@ export const getTaskById = async (req, res) => {
                 message: "Id Not Found to fetch tasks"
             })
         }
-        const task = await Task.findById(id);
+        const task = await Task.findOne({
+            _id: id,
+            user: req.user._id,
+        }).lean();
         if (!task) {
             return res.status(400).json({
                 message: "Task Not Found",
@@ -160,7 +237,7 @@ export const getTaskById = async (req, res) => {
         })
     } catch (error) {
         console.log("Get Task By ID Controller Error: ", error);
-        return req.status(500).json({
+        return res.status(500).json({
             message: "Internal Server Error",
             success: false
         })
@@ -171,7 +248,10 @@ export const getTaskById = async (req, res) => {
 export const updateTask = async (req, res) => {
     try {
         const { id, title, description, priority, dueDate } = req.body;
-        const updatedTask = await Task.findByIdAndUpdate(id, {
+        const updatedTask = await Task.findOneAndUpdate({
+            _id: id,
+            user: req.user._id,
+        }, {
             title: title,
             description: description,
             priority: priority,
@@ -179,7 +259,7 @@ export const updateTask = async (req, res) => {
         }, {
             new: true
         })
-        if (!updateTask) {
+        if (!updatedTask) {
             return res.status(401).json({
                 success: false,
                 message: "Couldn't update task"

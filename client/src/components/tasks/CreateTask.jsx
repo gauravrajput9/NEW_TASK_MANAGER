@@ -12,12 +12,16 @@ import { Button } from "../ui/button";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createTask, getTaskById, updateTask } from "@/lib/axios";
-import { Loader2 } from "lucide-react";
+import { ClipboardList, Filter, Loader2 } from "lucide-react";
 import { toast } from "react-toastify";
+import Navbar from "../Navbar";
+import { useQueryClient } from "@tanstack/react-query";
+import { getCachedTaskById } from "@/lib/queryCache";
 
 const CreateTask = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const isEditMode = !!id;
 
   const [completeTask, setCompleteTask] = useState({
@@ -31,6 +35,8 @@ const CreateTask = () => {
     queryKey: ["task", id],
     queryFn: () => getTaskById(id),
     enabled: !!id,
+    staleTime: 1000 * 60 * 5,
+    initialData: () => getCachedTaskById(queryClient, id),
   });
 
   useEffect(() => {
@@ -88,9 +94,13 @@ const CreateTask = () => {
 
   return (
     <>
-      <div className="container mx-auto max-w-7xl px-4 py-10">
-        {/* Header */}
+      <Navbar />
+      <div className="app-shell px-4 py-10">
+        <div className="container mx-auto max-w-7xl">
         <div className="mb-10 text-center">
+          <span className="mx-auto mb-4 flex size-12 items-center justify-center rounded-xl border border-primary/30 bg-primary/15 text-primary shadow-lg shadow-primary/10">
+            <ClipboardList className="h-6 w-6" />
+          </span>
           <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
             {isEditMode ? "Edit Task" : "Create A New Task"}
           </h1>
@@ -100,15 +110,14 @@ const CreateTask = () => {
           </p>
         </div>
 
-        {/* Main Layout */}
         <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
-          {/* Form Card */}
-          <div className="rounded-2xl border bg-card p-6 shadow-sm">
+          <div className="glass-panel rounded-lg p-6">
             <form className="space-y-6" onSubmit={handleSubmit}>
               <div className="space-y-2">
                 <label className="text-sm font-medium">Title</label>
 
                 <Input
+                  className="h-11 border-white/10 bg-white/[0.04]"
                   placeholder="Enter the New Task..."
                   value={completeTask.title}
                   onChange={(e) =>
@@ -124,7 +133,7 @@ const CreateTask = () => {
                 <label className="text-sm font-medium">Description</label>
 
                 <Textarea
-                  className="min-h-40"
+                  className="min-h-40 border-white/10 bg-white/[0.04]"
                   placeholder="Enter Your Task Description..."
                   value={completeTask.description}
                   onChange={(e) =>
@@ -149,14 +158,14 @@ const CreateTask = () => {
                       })
                     }
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger className="h-11 w-full border-white/10 bg-white/[0.04]">
                       <SelectValue placeholder="Select Priority" />
                     </SelectTrigger>
 
-                    <SelectContent>
-                      <SelectItem value="low">🟢 Low</SelectItem>
-                      <SelectItem value="medium">🟡 Medium</SelectItem>
-                      <SelectItem value="high">🔴 High</SelectItem>
+                    <SelectContent className="border border-white/10 bg-popover/95 backdrop-blur-xl">
+                      <SelectItem value="low">Low</SelectItem>
+                      <SelectItem value="medium">Medium</SelectItem>
+                      <SelectItem value="high">High</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -166,6 +175,7 @@ const CreateTask = () => {
 
                   <Input
                     type="date"
+                    className="h-11 border-white/10 bg-white/[0.04]"
                     value={completeTask.dueDate}
                     onChange={(e) =>
                       setCompleteTask({
@@ -180,7 +190,7 @@ const CreateTask = () => {
               <Button
                 type="submit"
                 size="lg"
-                className="w-full"
+                className="h-11 w-full shadow-xl shadow-primary/15"
                 disabled={
                   createTaskMutation.isPending || updateTaskMutation.isPending
                 }
@@ -206,26 +216,37 @@ const CreateTask = () => {
             </form>
           </div>
 
-          {/* Sidebar */}
           <div className="space-y-4">
-            <div className="sticky top-6 rounded-2xl border bg-card p-6 shadow-sm">
-              <h2 className="mb-4 text-xl font-semibold">Filter Tasks</h2>
+            <div className="glass-panel sticky top-20 rounded-lg p-6">
+              <h2 className="mb-4 flex items-center gap-2 text-xl font-semibold">
+                <Filter className="h-5 w-5 text-primary" />
+                Filter Tasks
+              </h2>
 
               <div className="flex flex-col gap-3">
                 <Link to="/tasks?status=all">
-                  <Button variant="outline" className="w-full justify-start">
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start border-white/15 bg-white/5"
+                  >
                     All Tasks
                   </Button>
                 </Link>
 
                 <Link to="/tasks?status=completed">
-                  <Button variant="outline" className="w-full justify-start">
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start border-white/15 bg-white/5"
+                  >
                     Completed
                   </Button>
                 </Link>
 
                 <Link to="/tasks?status=pending">
-                  <Button variant="outline" className="w-full justify-start">
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start border-white/15 bg-white/5"
+                  >
                     Pending
                   </Button>
                 </Link>
@@ -233,9 +254,12 @@ const CreateTask = () => {
             </div>
 
             <Link to="/tasks">
-              <Button className="w-full">View All Tasks</Button>
+              <Button className="w-full shadow-lg shadow-primary/15">
+                View All Tasks
+              </Button>
             </Link>
           </div>
+        </div>
         </div>
       </div>
     </>

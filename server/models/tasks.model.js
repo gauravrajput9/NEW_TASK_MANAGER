@@ -19,6 +19,13 @@ const taskSchema = new mongoose.Schema(
       default: "medium",
     },
 
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+
     completed: {
       type: Boolean,
       default: false,
@@ -30,6 +37,8 @@ const taskSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+taskSchema.index({ user: 1, completed: 1, dueDate: 1 });
 
 const Task = mongoose.model("Task", taskSchema);
 
